@@ -1,0 +1,170 @@
+model:
+  # Hangi motor kullanılacak. Ollama ölürse ya da daha iyisi çıkarsa
+  # değişecek tek yer burasıdır — yeni motor core/saglayicilar/ altına
+  # eklenir, gövdenin geri kalanına dokunulmaz (Bölüm 3).
+  saglayici: "ollama"
+
+  host: "http://localhost:11434"
+
+  # İki rol, iki model (Bölüm 15). Bir kere seçilir, kalıcıdır.
+  #   hafif -> sohbet ve karar üretimi (bugün kullanılan tek rol)
+  #   agir  -> derin düşünme gerektiren işler (Dispatcher'ı bekliyor)
+  # Çalışırken /model komutuyla değiştirilebilir; seçim ayarlar.yaml'a
+  # yazılır ve sonraki açılışlarda da geçerli olur.
+  # Bu değerler TAHMİNLE değil ÖLÇÜMLE seçildi (model_olcum.py).
+  # RX 9070 XT / 16 GB VRAM üzerinde ölçülenler:
+  #   qwen2.5-coder:14b  %100 GPU   karar 1.6 sn   kod 0.8 sn
+  #   qwen3-coder:30b    %71  GPU   karar 1.9 sn   kod 1.1 sn  (MoE)
+  #   qwen3.6:27b        %77  GPU   karar 153 sn   kod 83 sn   ← VRAM taşıyor
+  #   qwen3.5:9b         %100 GPU   karar 117 sn              ← JSON modunda
+  #                                                             uzun düşünüyor
+  # Kendi makinende ölçmek için: python3 model_olcum.py
+  hafif: "qwen2.5-coder:14b"
+  agir: "qwen3-coder:30b"
+
+  # HAFİF model için cevap bekleme süresi.
+  timeout: 120
+
+  # AĞIR model için ayrı süre. 27B'lik bir model, Node yazarken 120
+  # saniyeyi rahatlıkla aşar; canlı koşturmada tam olarak burada
+  # takıldı. Ayrı tutulmasının sebebi: sohbeti 10 dakika bekletmek
+  # istemeyiz ama Node yazımını 2 dakikada kesmek de olmaz.
+  agir_timeout: 600
+
+  # Sağlık kontrolü zaman aşımı. Sunucu ayakta değilse hızlıca anlaşılmalı.
+  health_timeout: 5
+
+  # Akış modu: cevap parça parça yazdırılır, kullanıcı boş ekrana bakmaz.
+  stream: true
+
+  # BAĞLAM PENCERESİ — dikkat. Ollama, modelin bağlamını varsayılan
+  # olarak küçük tutar ve aşan kısmı SESSİZCE kırpar. Kod düzenlerken bu
+  # ölümcüldür: dosyanın yarısını görmeyen model yarısını siler.
+  # 0 verirseniz ayar gönderilmez (Ollama varsayılanı kullanılır).
+  num_ctx: 16384
+
+dispatcher:
+  # Node'ları seçip zincirleyen katman. Kapatılırsa gövde saf sohbet
+  # olarak çalışır (bugünkü davranış).
+  acik: true
+
+  # Bir istek için en fazla kaç Node adımı (Bölüm 14.2). Yeniden
+  # planlama da bu bütçeden düşülür (14.4).
+  azami_adim: 5
+
+  # Karar Modu'na sunulacak aday Node sayısı (ön elemeden sonra).
+  aday_sayisi: 5
+
+  # Bu fiillerden biri geçmiyorsa mesaj sohbet sayılır ve karar modeli
+  # HİÇ çağrılmaz. Tetikleyiciler (tetikleyiciler.yaml) bu kontrolden
+  # bağımsızdır — onlar her zaman doğrudan çalışır.
+  eylem_fiilleri:
+    - yap
+    - oluştur
+    - hazırla
+    - çalıştır
+    - kur
+    - yaz
+    - ara
+    - bul
+    - oku
+    - özetle
+    - dönüştür
+    - sil
+    - indir
+    - gönder
+    - araştır
+
+kod:
+  # KAYNAK dizin: dosyaların okunduğu yer. Okuma bu dizinle sınırlıdır.
+  # /kod dizin <yol> ile ayarlanır (kalıcı).
+  dizin: null
+
+  # KİP — varsayılan 'cikti', orijinal dosyalara HİÇ dokunmaz.
+  #   cikti   -> sonuç, çıktı dizininde zaman damgalı bir klasöre yazılır.
+  #              Orijinal değişmediği için git gerekmez.
+  #   yerinde -> dosyalar bulundukları yerde değiştirilir; git zorunlu.
+  kip: "cikti"
+
+  # 'cikti' kipinde sonuçların yazılacağı yer. Kaynak dizinin İÇİNDE
+  # olmamalı. /kod cikti <yol> ile ayarlanır (kalıcı).
+  cikti_dizini: null
+
+  # Kod düzenlemeyi fiilen yapan uygulayıcı:
+  #   ici   -> kendi minimal halimiz, bağımlılık yok
+  #   aider -> aider'ı tek seferlik çağırır (aider kurulu olmalı)
+  kodlayici: "ici"
+
+  # Yalnızca 'yerinde' kipinde geçerli: dizin git deposu olmak ve TEMİZ
+  # olmak zorunda, iş sonunda commit atılır.
+  git_zorunlu: true
+
+  azami_dosya_boyutu: 400000
+
+mcp:
+  # MCP (Model Context Protocol) sunucuları. Bunlar hazır araç
+  # kütüphaneleridir: dosya sistemi, git/GitHub, Postgres, tarayıcı...
+  # Araçları otomatik olarak Node'a çevrilir, elden yazmak gerekmez.
+  #
+  # DİKKAT: MCP sunucuları gövdenin kod_alani sınırını TANIMAZ, kendi
+  # yetkileriyle çalışır. Bu yüzden her sunucu varsayılan KAPALIDIR ve
+  # yazma/silme yetkili araçlar ayrıca izin ister (/mcp izin <arac>).
+  #
+  # GİZLİ BİLGİ buraya YAZILMAZ. 'ortam' değeri "$AD" biçimindeyse
+  # gerçek kabuk ortamından okunur; token dosyada değil ortamda durur.
+  #
+  # Örnek (açmak için 'acik: true' yapın ve yolları kendinize göre düzeltin):
+  # sunucular:
+  #   dosya:
+  #     acik: false
+  #     komut: ["npx", "-y", "@modelcontextprotocol/server-filesystem", "/home/kullanici/projeler"]
+  #     agirlik: hafif
+  #   github:
+  #     acik: false
+  #     komut: ["npx", "-y", "@modelcontextprotocol/server-github"]
+  #     agirlik: hafif
+  #     ortam:
+  #       GITHUB_PERSONAL_ACCESS_TOKEN: "$GITHUB_TOKEN"
+  sunucular: {}
+
+node:
+  # /node yaz nereye yazsın?
+  #   true  -> doğrudan nodes/ altına. Bir sonraki açılışta yüklenir.
+  #            Yüklenmek, modül seviyesindeki kodun çalışması demektir.
+  #            İstemediğiniz dosyayı silmeniz yeterli.
+  #   false -> nodes/taslak/ altına. Taranmaz; /node onayla ile taşınır.
+  dogrudan: true
+
+  # Node'lar ayrı süreçte mi çalışsın? (denetim bulgusu B-01)
+  #   true  -> zaman aşımı uygulanabilir; sonsuz döngü içeren bir Node
+  #            gövdeyi kilitleyemez. Çağrı başına ~50-200 ms ekler.
+  #   false -> hızlı, ama takılan bir Node tüm sistemi durdurur.
+  ayri_surec: true
+  zaman_asimi: 120
+
+organlar:
+  # Sürekli dinleyen girdi organları (Bölüm 17.3). VARSAYILAN KAPALI.
+  # /organ komutuyla açılır/kapanır, seçim ayarlar.yaml'a yazılır.
+  #
+  # Mikrofon isteğe bağlı kütüphaneler ister; gövdenin çekirdek
+  # bağımlılıklarına eklenmedi:
+  #     pip install sounddevice numpy faster-whisper
+  # Eksikse /organ komutu NE eksik olduğunu söyler.
+  mikrofon: false
+
+memory:
+  # Göreli verilirse gövdenin kendi klasörüne göre çözülür,
+  # programın çalıştırıldığı dizine göre DEĞİL.
+  dir: "hafiza"
+
+  # Modele gönderilen pencere. KAYIT bundan etkilenmez; kapanışta
+  # yazılan özet her zaman tam konuşmadır.
+  max_turns: 40
+  max_chars: 12000
+
+  # Önceki oturum özetinden modele taşınacak azami karakter.
+  max_summary_chars: 4000
+
+log:
+  max_bytes: 1048576
+  backup_count: 3

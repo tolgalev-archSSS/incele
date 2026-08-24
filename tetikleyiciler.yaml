@@ -1,0 +1,21 @@
+# Kullanıcı Tetikleyicileri
+# --------------------------
+# "Şu cümleyle başlarsam, şu Node çalışsın." Model karar üretmez, hiç
+# çağrılmaz — doğrudan o Node çalışır. Anında ve öngörülebilir.
+#
+#   de           tetikleyen ifade (cümlenin BAŞINDA aranır)
+#   calistir     çalışacak Node'un adı (/node ile listelenir)
+#   parametreler "{kalan}" yazarsanız cümlenin geri kalanı oraya konur
+#
+# Uzun ifadeler önce denenir; Türkçe karakter ve büyük/küçük harf farkı
+# yok sayılır. Değişiklik bir sonraki açılışta geçerli olur (/tetik).
+
+- de: "dosyayı oku"
+  calistir: dosya_oku
+  parametreler:
+    dosya_yolu: "{kalan}"
+
+- de: "şunu özetle"
+  calistir: metin_ozetle
+  parametreler:
+    metin: "{kalan}"
