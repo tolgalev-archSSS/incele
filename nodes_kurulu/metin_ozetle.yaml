@@ -1,0 +1,8 @@
+ad: metin_ozetle
+surum: '1.0'
+aciklama: Kendisine verilen metni hafif modele özetletir. Zincirde dosya_oku gibi
+  bir Node'un çıktısını girdi olarak alabilir.
+agirlik: hafif
+tarih: '2026-07-30'
+kaynak: metin_ozetle.py
+kurallar: Node Yazma Kılavuzu

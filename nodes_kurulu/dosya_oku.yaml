@@ -1,0 +1,8 @@
+ad: dosya_oku
+surum: '1.0'
+aciklama: Verilen yoldaki metin dosyasını okur ve içeriğini döndürür. Çıktısı bir
+  sonraki Node'a girdi olabilir.
+agirlik: hafif
+tarih: '2026-07-30'
+kaynak: dosya_oku.py
+kurallar: Node Yazma Kılavuzu

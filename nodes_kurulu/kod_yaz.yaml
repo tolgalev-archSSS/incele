@@ -1,0 +1,9 @@
+ad: kod_yaz
+surum: '1.0'
+aciklama: Belirtilen dosyalarda istenen kod değişikliğini yapar. Arkasındaki uygulayıcı
+  değiştirilebilir (kendi minimal halimiz ya da aider). Yalnızca ayarlı kod dizinine
+  yazar ve işten sonra git commit'i atar.
+agirlik: agir
+tarih: '2026-07-30'
+kaynak: kod_yaz.py
+kurallar: Node Yazma Kılavuzu

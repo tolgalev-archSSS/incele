@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gövde · Parçalar</title>
+<style>
+  :root {
+    --arka: #14161a; --panel: #1c2027; --cizgi: #2b313b;
+    --yazi: #dfe3ea; --soluk: #8b94a3; --vurgu: #6ea8fe;
+    --iyi: #6cc48e; --uyari: #e5975b; --hata: #e06c75;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: var(--arka); color: var(--yazi);
+    font: 14px/1.55 ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+    padding: 18px;
+  }
+  h1 { font-size: 17px; margin: 0 0 4px; letter-spacing: .04em; }
+  .alt { color: var(--soluk); font-size: 12px; margin-bottom: 18px; }
+
+  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .09em;
+       color: var(--soluk); margin: 22px 0 8px; }
+  h2 span { color: var(--vurgu); }
+
+  .kart {
+    background: var(--panel); border: 1px solid var(--cizgi);
+    border-radius: 8px; padding: 11px 13px; margin-bottom: 8px;
+    display: flex; align-items: flex-start; gap: 12px;
+  }
+  .kart .govde { flex: 1; min-width: 0; }
+  .ad { font-weight: 600; }
+  .rozet {
+    font-size: 10px; text-transform: uppercase; letter-spacing: .06em;
+    color: var(--soluk); border: 1px solid var(--cizgi);
+    border-radius: 4px; padding: 1px 6px; margin-left: 7px;
+  }
+  .aciklama { color: var(--soluk); font-size: 12px; margin-top: 3px; }
+  .menuler { font-size: 11px; color: var(--vurgu); margin-top: 4px; }
+  .islemler { display: flex; gap: 6px; flex-shrink: 0; }
+
+  button {
+    font: inherit; font-size: 12px; color: var(--yazi); background: #262c35;
+    border: 1px solid var(--cizgi); border-radius: 6px;
+    padding: 6px 11px; cursor: pointer; white-space: nowrap;
+  }
+  button:hover:not(:disabled) { border-color: var(--vurgu); }
+  button:disabled { opacity: .4; cursor: default; }
+  button.birincil { border-color: var(--iyi); color: var(--iyi); }
+  button.tehlike:hover { border-color: var(--hata); color: var(--hata); }
+
+  .bos { color: var(--soluk); font-size: 12px; padding: 10px 2px; }
+  .uyari { border-color: var(--uyari); }
+  .uyari .aciklama { color: var(--uyari); }
+  #durum {
+    position: fixed; right: 18px; bottom: 18px; background: var(--panel);
+    border: 1px solid var(--vurgu); border-radius: 6px; padding: 8px 13px;
+    font-size: 12px; opacity: 0; transition: opacity .2s;
+  }
+  #durum.gorunur { opacity: 1; }
+  .ust { display: flex; align-items: baseline; gap: 14px; }
+  .ust button { margin-left: auto; }
+
+  /* Sekmeler: node / organ / plugin. Üçü de aynı sök-tak mantığını
+     paylaşır, bu yüzden aynı ekranda dururlar. */
+  .sekmeler { display: flex; gap: 6px; margin: 16px 0 4px; }
+  .sekmeler button { width: auto; }
+  .sekmeler button.etkin { border-color: var(--vurgu); color: var(--vurgu); }
+  .anahtar { display: flex; gap: 14px; margin-top: 6px; font-size: 12px; }
+  .anahtar label { display: flex; align-items: center; gap: 5px;
+                   color: var(--soluk); cursor: pointer; }
+  .anahtar input { accent-color: var(--vurgu); }
+</style>
+</head>
+<body>
+
+<div class="ust">
+  <div>
+    <h1>NODE YÖNETİMİ</h1>
+    <div class="alt">Klasörler her açılışta yeniden taranır.</div>
+  </div>
+  <button id="yenile">Yeniden tara</button>
+</div>
+
+<div class="sekmeler">
+  <button data-sekme="node" class="etkin">Node'lar</button>
+  <button data-sekme="organ">Organlar</button>
+  <button data-sekme="plugin">Plugin'ler</button>
+</div>
+
+<div id="icerik"></div>
+<div id="durum"></div>
+
+<script>
+const JETON = "__JETON__";
+
+async function api(yol, govde) {
+  const ayar = govde
+    ? { method: "POST",
+        headers: { "Content-Type": "application/json", "X-Govde-Jeton": JETON },
+        body: JSON.stringify(govde) }
+    : { headers: { "X-Govde-Jeton": JETON } };
+  const c = await fetch(yol + "?jeton=" + encodeURIComponent(JETON), ayar);
+  return c.json();
+}
+
+let zamanlayici;
+function durum(metin, sinif) {
+  const d = document.getElementById("durum");
+  d.textContent = metin;
+  d.className = "gorunur";
+  d.style.borderColor = sinif === "hata" ? "var(--hata)" : "var(--vurgu)";
+  clearTimeout(zamanlayici);
+  zamanlayici = setTimeout(() => (d.className = ""), 2600);
+}
+
+function kart(icerik, dugmeler, sinif) {
+  const d = document.createElement("div");
+  d.className = "kart" + (sinif ? " " + sinif : "");
+  const g = document.createElement("div");
+  g.className = "govde";
+  g.innerHTML = icerik;
+  d.appendChild(g);
+  if (dugmeler && dugmeler.length) {
+    const i = document.createElement("div");
+    i.className = "islemler";
+    dugmeler.forEach((b) => i.appendChild(b));
+    d.appendChild(i);
+  }
+  return d;
+}
+
+function dugme(metin, sinif, islev) {
+  const b = document.createElement("button");
+  b.textContent = metin;
+  if (sinif) b.className = sinif;
+  b.onclick = async () => {
+    b.disabled = true;
+    try { await islev(); } finally { b.disabled = false; }
+  };
+  return b;
+}
+
+function kacis(m) {
+  const d = document.createElement("div");
+  d.textContent = m == null ? "" : String(m);
+  return d.innerHTML;
+}
+
+let sekme = "node";
+document.querySelectorAll(".sekmeler button").forEach((b) => {
+  b.onclick = () => {
+    sekme = b.dataset.sekme;
+    document.querySelectorAll(".sekmeler button")
+      .forEach((x) => x.classList.toggle("etkin", x === b));
+    ciz();
+  };
+});
+
+async function ciz() {
+  const veri = await api("/api/nodeler");
+  const kap = document.getElementById("icerik");
+  kap.innerHTML = "";
+
+  if (sekme === "organ") return cizOrganlar(kap, veri);
+  if (sekme === "plugin") return cizPluginler(kap, veri);
+
+  // --- kurulmayı bekleyenler ---
+  const b = document.createElement("h2");
+  b.innerHTML = 'Kurulmayı bekleyenler <span>' + veri.bekleyenler.length + '</span>';
+  kap.appendChild(b);
+
+  if (!veri.bekleyenler.length) {
+    const p = document.createElement("p");
+    p.className = "bos";
+    p.textContent = "nodes/ klasörü boş. Buraya bir .py dosyası ya da .zip paketi koyun.";
+    kap.appendChild(p);
+  } else {
+    veri.bekleyenler.forEach((n) => {
+      kap.appendChild(kart(
+        '<div class="ad">' + kacis(n.ad) +
+          '<span class="rozet">' + (n.paket ? "paket" : "dosya") + '</span></div>' +
+        '<div class="aciklama">' + kacis(n.dosya) + '</div>',
+        [dugme("Kur", "birincil", async () => {
+          const c = await api("/api/node/kur", { ad: n.ad });
+          if (c.hata) return durum(c.hata, "hata");
+          durum("'" + c.ad + "' kuruldu");
+          ciz();
+        })]
+      ));
+    });
+  }
+
+  // --- kurulu olanlar ---
+  const k = document.createElement("h2");
+  k.innerHTML = 'Kurulu Node\'lar <span>' + veri.kurulular.length + '</span>';
+  kap.appendChild(k);
+
+  if (!veri.kurulular.length) {
+    const p = document.createElement("p");
+    p.className = "bos";
+    p.textContent = "Kurulu Node yok.";
+    kap.appendChild(p);
+  }
+
+  veri.kurulular.forEach((n) => {
+    const dugmeler = [];
+
+    if (n.menuye_eklenebilir) {
+      dugmeler.push(dugme(
+        n.arayuzde ? "Arayüzden çıkar" : "Arayüze ekle", null,
+        async () => {
+          const c = await api("/api/node/menu", { ad: n.ad, arayuzde: !n.arayuzde });
+          if (c.hata) return durum(c.hata, "hata");
+          durum(n.arayuzde
+            ? "'" + n.ad + "' menüden çıkarıldı (sistemde kalır)"
+            : "'" + n.ad + "' menüye eklendi");
+          ciz();
+        }
+      ));
+    }
+
+    dugmeler.push(dugme("Sök", "tehlike", async () => {
+      if (!confirm("'" + n.ad + "' sistemden sökülecek.\n\n" +
+                   "Silinmez: dosyası (varsa paketi) nodes/ klasörüne geri alınır.")) return;
+      const c = await api("/api/node/kaldir", { ad: n.ad });
+      if (c.hata) return durum(c.hata, "hata");
+      durum("'" + n.ad + "' söküldü");
+      ciz();
+    }));
+
+    let menuBilgi;
+    if (!n.menuye_eklenebilir) {
+      menuBilgi = '<div class="aciklama">menüsüz — yalnızca Dispatcher kullanır</div>';
+    } else if (n.arayuzde) {
+      menuBilgi = '<div class="menuler">menüde: ' + kacis(n.menuler.join(", ")) + '</div>';
+    } else {
+      menuBilgi = '<div class="aciklama">arayüzde gizli — Dispatcher kullanmaya devam eder</div>';
+    }
+
+    kap.appendChild(kart(
+      '<div class="ad">' + kacis(n.etiket) +
+        '<span class="rozet">' + kacis(n.agirlik) + '</span>' +
+        (n.tur === "mod" ? '<span class="rozet">mod</span>' : '') +
+        '</div>' +
+      '<div class="aciklama">' + kacis(n.aciklama) + '</div>' + menuBilgi,
+      dugmeler
+    ));
+  });
+
+  // --- sorunlar ---
+  if (veri.redler.length || veri.cakismalar.length) {
+    const s = document.createElement("h2");
+    s.textContent = "Sorunlar";
+    kap.appendChild(s);
+
+    veri.cakismalar.forEach((c) => {
+      kap.appendChild(kart('<div class="aciklama">' + kacis(c) + '</div>', null, "uyari"));
+    });
+    veri.redler.forEach((r) => {
+      kap.appendChild(kart(
+        '<div class="ad">' + kacis(r.ad) + '<span class="rozet">reddedildi</span></div>' +
+        '<div class="aciklama">' + kacis(r.kaynak) + ' — ' + kacis(r.sebep) + '</div>',
+        null, "uyari"
+      ));
+    });
+  }
+}
+
+function cizOrganlar(kap, veri) {
+  const organlar = veri.organlar || [];
+  const b = document.createElement("h2");
+  b.innerHTML = 'Organlar <span>' + organlar.length + '</span>';
+  kap.appendChild(b);
+
+  const not = document.createElement("p");
+  not.className = "bos";
+  not.textContent =
+    "Organlar sürekli dinler; kimse istemeden sinyal üretirler. " +
+    "Varsayılan kapalıdır — açmak bilinçli bir karardır.";
+  kap.appendChild(not);
+
+  if (!organlar.length) {
+    const p = document.createElement("p");
+    p.className = "bos";
+    p.textContent = "organlar/ klasörü boş.";
+    kap.appendChild(p);
+    return;
+  }
+
+  organlar.forEach((o) => {
+    kap.appendChild(kart(
+      '<div class="ad">' + kacis(o.ad) +
+        '<span class="rozet">' + (o.acik ? "açık" : "kapalı") + '</span></div>' +
+      '<div class="aciklama">' +
+        (o.acik ? "dinliyor" : "kapalı — terminalden: /organ " + kacis(o.ad) + " ac") +
+      '</div>', null, o.acik ? null : "uyari"
+    ));
+  });
+}
+
+function cizPluginler(kap, veri) {
+  const pluginler = veri.pluginler || [];
+  const b = document.createElement("h2");
+  b.innerHTML = "Plugin'ler <span>" + pluginler.length + "</span>";
+  kap.appendChild(b);
+
+  const not = document.createElement("p");
+  not.className = "bos";
+  not.textContent =
+    "Plugin birden fazla parçayı bir arada sunar. İki yerde birden " +
+    "görünebilir: araç menüsünde düğme, üst menüde kendi başlığı.";
+  kap.appendChild(not);
+
+  if (!pluginler.length) {
+    const p = document.createElement("p");
+    p.className = "bos";
+    p.textContent = "pluginler/ klasörü boş.";
+    kap.appendChild(p);
+    return;
+  }
+
+  pluginler.forEach((p) => {
+    const govde = document.createElement("div");
+    govde.className = "govde";
+    govde.innerHTML =
+      '<div class="ad">' + kacis(p.baslik) +
+        '<span class="rozet">v' + kacis(p.surum) + '</span>' +
+        (p.calisabilir ? '' : '<span class="rozet">eksik node</span>') +
+      '</div>' +
+      '<div class="aciklama">' + kacis(p.aciklama) + '</div>' +
+      (p.menuler.length
+        ? '<div class="menuler">menü: ' + kacis(p.menuler.join(", ")) + '</div>'
+        : '') +
+      (p.calisabilir
+        ? ''
+        : '<div class="aciklama">eksik: ' + kacis(p.eksik.join(", ")) + '</div>');
+
+    // İki ayrı anahtar: kullanıcı sık kullandığını üst menüye alır,
+    // ara sıra kullandığını yalnızca araç menüsünde tutar.
+    const anahtar = document.createElement("div");
+    anahtar.className = "anahtar";
+    [["arayuz", "araç menüsünde"], ["ust_menu", "üst menüde"]].forEach(
+      ([alan, etiket]) => {
+        const l = document.createElement("label");
+        const g = document.createElement("input");
+        g.type = "checkbox";
+        g.checked = !!p[alan];
+        g.onchange = async () => {
+          const c = await api("/api/plugin/gorunurluk", {
+            ad: p.ad,
+            arayuz: alan === "arayuz" ? g.checked : p.arayuz,
+            ust_menu: alan === "ust_menu" ? g.checked : p.ust_menu,
+          });
+          if (c.hata) { durum(c.hata, "hata"); g.checked = !g.checked; return; }
+          p[alan] = g.checked;
+          durum("'" + p.baslik + "' görünürlüğü güncellendi");
+        };
+        l.appendChild(g);
+        l.appendChild(document.createTextNode(etiket));
+        anahtar.appendChild(l);
+      }
+    );
+    govde.appendChild(anahtar);
+
+    const d = document.createElement("div");
+    d.className = "kart" + (p.calisabilir ? "" : " uyari");
+    d.appendChild(govde);
+    kap.appendChild(d);
+  });
+}
+
+document.getElementById("yenile").onclick = async () => {
+  await ciz();
+  durum("klasörler yeniden tarandı");
+};
+
+ciz();
+</script>
+</body>
+</html>

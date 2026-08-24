@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gövde</title>
+<style>
+  :root {
+    --arka: #14161a;
+    --panel: #1c2027;
+    --cizgi: #2b313b;
+    --yazi: #dfe3ea;
+    --soluk: #8b94a3;
+    --vurgu: #6ea8fe;
+    --uyari: #e5975b;
+    --hata: #e06c75;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; height: 100vh; overflow: hidden;
+    background: var(--arka); color: var(--yazi);
+    font: 14px/1.55 ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    grid-template-columns: 230px 1fr 300px;
+    grid-template-areas:
+      "ust  ust   ust"
+      "sol  orta  sag"
+      "alt  alt   alt";
+  }
+  .panel { background: var(--panel); border: 1px solid var(--cizgi); }
+  #ust  { grid-area: ust;  display: flex; align-items: center; gap: 14px; padding: 0 14px; height: 44px; }
+  #sol  { grid-area: sol;  overflow-y: auto; padding: 10px; }
+  /* min-height:0 ŞART: grid/flex öğelerinin varsayılanı `auto`dur ve
+     içerik büyüdükçe satırı büyütür — o zaman overflow-y hiç devreye
+     girmez ve akış kaydırılamaz hale gelir. Canlı kullanımda tam bu
+     oldu: alttan gelen metin üsttekini görünmez yaptı. */
+  #orta { grid-area: orta; display: flex; flex-direction: column;
+          min-width: 0; min-height: 0; }
+  #sag  { grid-area: sag;  overflow-y: auto; padding: 10px; }
+  #alt  { grid-area: alt;  display: flex; align-items: center; gap: 8px; padding: 8px 10px; }
+
+  .marka { font-weight: 600; letter-spacing: .04em; }
+  .rozet { color: var(--soluk); font-size: 12px; }
+  .rozet b { color: var(--yazi); font-weight: 500; }
+
+  h3 { margin: 14px 0 6px; font-size: 11px; text-transform: uppercase;
+       letter-spacing: .09em; color: var(--soluk); }
+  h3:first-child { margin-top: 2px; }
+
+  button {
+    font: inherit; color: var(--yazi); background: #262c35;
+    border: 1px solid var(--cizgi); border-radius: 6px;
+    padding: 7px 10px; cursor: pointer; text-align: left; width: 100%;
+  }
+  button:hover { border-color: var(--vurgu); }
+  button.secili { border-color: var(--vurgu); background: #2c3644; }
+  .arac { margin-bottom: 6px; }
+  .arac small { display: block; color: var(--soluk); font-size: 11px;
+                white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  #akis { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden;
+          padding: 16px 18px; scroll-behavior: smooth; }
+  #sol, #sag { min-height: 0; }
+  .balon { margin-bottom: 14px; max-width: 78ch; }
+  .balon .kim { font-size: 11px; color: var(--soluk); margin-bottom: 3px; }
+  .balon pre { margin: 0; white-space: pre-wrap; word-wrap: break-word;
+               font: inherit; }
+  .balon.ben pre { background: #232a34; padding: 8px 11px; border-radius: 8px; }
+  .balon.hata pre { color: var(--hata); }
+  .balon.arac pre { border-left: 2px solid var(--vurgu); padding-left: 11px; }
+
+  /* İç ses: gövde çalışırken ne yaptığını yazar. Bilinçli olarak
+     soluk — sohbetin önüne geçmemeli, ama boş ekrana bakılmamalı. */
+  .ic-ses {
+    color: var(--soluk); font-size: 12px; margin: 2px 0 2px 2px;
+    font-family: ui-monospace, monospace;
+  }
+  .ic-ses .saat { opacity: .55; margin-right: 7px; }
+  .ic-ses .sure { opacity: .55; }
+  .ic-ses.hata { color: var(--hata); }
+
+  input, select, textarea {
+    font: inherit; width: 100%; color: var(--yazi); background: #11141a;
+    border: 1px solid var(--cizgi); border-radius: 6px; padding: 7px 9px;
+  }
+  .rozet select {
+    width: auto; padding: 2px 6px; font-size: 12px;
+    background: var(--panel); border-color: var(--vurgu);
+  }
+  textarea { resize: vertical; min-height: 60px; }
+  label { display: block; margin: 9px 0 3px; font-size: 12px; color: var(--soluk); }
+  .zorunlu::after { content: " *"; color: var(--uyari); }
+
+  #girdi { flex: 1; }
+  #gonder { width: auto; padding: 7px 18px; }
+  .bos { color: var(--soluk); font-size: 12px; line-height: 1.5; }
+
+  /* Alt paneldeki iki seçenek: node yaz / derin ara. Kullanıcı
+     node-organ-plugin ayrımını bilmek zorunda değil; "node yaz" der,
+     türü sistem belirler. */
+  .secenek { display: flex; align-items: center; gap: 5px; font-size: 12px;
+             color: var(--soluk); white-space: nowrap; cursor: pointer; }
+  .secenek input { accent-color: var(--vurgu); }
+  .secenek:has(input:checked) { color: var(--vurgu); }
+
+  .uretim { border: 1px solid var(--vurgu); border-radius: 8px;
+            padding: 12px 14px; margin: 10px 0; background: #1b2129; }
+  .uretim h4 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase;
+               letter-spacing: .08em; color: var(--vurgu); }
+  .uretim .is { font-size: 12px; margin: 4px 0; }
+  .uretim .is b { color: var(--yazi); }
+  .uretim .rozet { font-size: 10px; border: 1px solid var(--cizgi);
+                   border-radius: 4px; padding: 1px 5px; margin-left: 6px;
+                   color: var(--soluk); }
+  .uretim label { display: block; margin: 9px 0 3px; }
+  .uretim .aday { border-left: 2px solid var(--cizgi); padding-left: 9px;
+                  margin: 6px 0; font-size: 12px; cursor: pointer; }
+  .uretim .aday:hover, .uretim .aday.secili { border-left-color: var(--vurgu); }
+  .uretim .aday a { color: var(--vurgu); text-decoration: none; }
+  .calisiyor { color: var(--vurgu); }
+</style>
+</head>
+<body>
+
+<div id="ust" class="panel">
+  <span class="marka">GÖVDE</span>
+  <span class="rozet" id="rozetHafif" style="cursor:pointer" title="Değiştirmek için tıkla">hafif: <b id="mHafif">—</b></span>
+  <span class="rozet" id="rozetAgir" style="cursor:pointer" title="Değiştirmek için tıkla">ağır: <b id="mAgir">—</b></span>
+  <span class="rozet" id="durumYazi"></span>
+  <span id="ustMenu" style="display:flex;gap:6px"></span>
+  <button id="nodeEkrani" style="margin-left:auto;width:auto;padding:5px 12px">
+    Node'lar
+  </button>
+</div>
+
+<div id="sol" class="panel">
+  <div id="menuler"></div>
+</div>
+
+<div id="orta" class="panel">
+  <div id="akis"></div>
+</div>
+
+<div id="sag" class="panel">
+  <div id="form"><p class="bos">Soldan bir araç seçin. Aracın istediği
+    alanlar burada belirir.</p></div>
+</div>
+
+<div id="alt" class="panel">
+  <label class="secenek" title="İsteği bir Node/organ/plugin olarak yazdır">
+    <input type="checkbox" id="nodeYaz"> node yaz
+  </label>
+  <label class="secenek" title="Hazır çözüm için daha geniş arama yapar">
+    <input type="checkbox" id="derinAra"> derin ara
+  </label>
+  <input id="girdi" placeholder="Bir şey yazın…" autocomplete="off">
+  <button id="gonder">Gönder</button>
+</div>
+
+<script>
+// Jeton sayfa gövdesine gömülü gelir; ilk yüklemede saklanır ve adres
+// satırından temizlenir. Böylece yenileme/yer imi jetonu düşürmez ve
+// jeton tarayıcı geçmişinde kalmaz (denetim bulgusu B-06).
+const JETON = (function () {
+  const gomulu = "__JETON__";
+  try {
+    if (gomulu && gomulu !== "__" + "JETON__") {
+      sessionStorage.setItem("govde_jeton", gomulu);
+      if (location.search) {
+        history.replaceState(null, "", location.pathname);
+      }
+      return gomulu;
+    }
+    return sessionStorage.getItem("govde_jeton") || "";
+  } catch (e) {
+    return gomulu;
+  }
+})();
+let secili = null;
+
+const $ = (s) => document.querySelector(s);
+
+async function api(yol, govde) {
+  const ayar = govde
+    ? { method: "POST", headers: { "Content-Type": "application/json",
+                                   "X-Govde-Jeton": JETON },
+        body: JSON.stringify(govde) }
+    : { headers: { "X-Govde-Jeton": JETON } };
+  // Yol zaten sorgu taşıyor olabilir (?sonra=…): ayıracı ona göre seç.
+  const ayirac = yol.includes("?") ? "&" : "?";
+  const c = await fetch(yol + ayirac + "jeton=" + encodeURIComponent(JETON), ayar);
+  return c.json();
+}
+
+function altta_mi() {
+  const a = $("#akis");
+  // Kullanıcı geçmişi okumak için yukarı kaydırdıysa onu aşağı
+  // zorlamak, okuduğu yeri kaybettirir.
+  return a.scrollHeight - a.scrollTop - a.clientHeight < 80;
+}
+
+function asagi_kaydir(zorla) {
+  const a = $("#akis");
+  if (zorla || altta_mi()) a.scrollTop = a.scrollHeight;
+}
+
+function balon(kim, metin, sinif) {
+  const d = document.createElement("div");
+  d.className = "balon " + (sinif || "");
+  d.innerHTML = '<div class="kim"></div><pre></pre>';
+  d.querySelector(".kim").textContent = kim;
+  d.querySelector("pre").textContent = metin;
+  const alttaydi = altta_mi();
+  $("#akis").appendChild(d);
+  asagi_kaydir(alttaydi);
+  return d;
+}
+
+function durum(metin, calisiyor) {
+  const e = $("#durumYazi");
+  e.textContent = metin || "";
+  e.className = "rozet" + (calisiyor ? " calisiyor" : "");
+}
+
+// ---- menü: defterden gelir, elle yazılmaz ----
+function menuleriCiz(veri) {
+  const kap = $("#menuler");
+  kap.innerHTML = "";
+  if (!veri.menuler.length) {
+    kap.innerHTML = '<p class="bos">Menüde Node yok.<br><br>' +
+      'Bir Node\'un burada görünmesi için <code>menu = "Araçlar"</code> ' +
+      'alanı olmalı.' +
+      (veri.gizli_node_sayisi
+        ? "<br><br>" + veri.gizli_node_sayisi + " Node kayıtlı ama menüsüz."
+        : "") + "</p>";
+    return;
+  }
+  veri.menuler.forEach((grup) => {
+    const b = document.createElement("h3");
+    b.textContent = grup.baslik;
+    kap.appendChild(b);
+    grup.nodelar.forEach((n) => {
+      const d = document.createElement("button");
+      d.className = "arac";
+      d.innerHTML = "<span></span><small></small>";
+      d.querySelector("span").textContent = n.etiket;
+      d.querySelector("small").textContent = n.aciklama || "";
+      d.onclick = () => aracSec(n, d);
+      kap.appendChild(d);
+    });
+  });
+  if (veri.gizli_node_sayisi) {
+    const s = document.createElement("p");
+    s.className = "bos";
+    s.style.marginTop = "14px";
+    s.textContent = veri.gizli_node_sayisi + " Node menüsüz (sohbetten çalışır)";
+    kap.appendChild(s);
+  }
+}
+
+// ---- form: parametrelerden üretilir ----
+function aracSec(node, dugme) {
+  document.querySelectorAll(".arac").forEach((d) => d.classList.remove("secili"));
+  dugme.classList.add("secili");
+  secili = node;
+
+  const kap = $("#form");
+  kap.innerHTML = "";
+  const b = document.createElement("h3");
+  b.textContent = node.etiket;
+  kap.appendChild(b);
+
+  if (node.aciklama) {
+    const a = document.createElement("p");
+    a.className = "bos";
+    a.textContent = node.aciklama;
+    kap.appendChild(a);
+  }
+
+  // Kendi arayüzü olan plugin (Bölüm 65): normal parametre formu
+  // yerine, kendi HTML'ini popup pencerede açan tek bir düğme.
+  // "Aktif edildiğinde popup açılsın, kullanıcı orada işini yapıp
+  // kaydedip kapatsın" — pencerenin içeriği plugin'in kendi dosyası,
+  // gövde yalnızca aç/kapat çerçevesini sağlar.
+  if (node.tur === "plugin" && node.ozel_arayuz) {
+    const ac = document.createElement("button");
+    ac.textContent = "Aç";
+    ac.style.marginTop = "14px";
+    ac.onclick = () => {
+      const yol = "/api/plugin/arayuz?ad=" + encodeURIComponent(node.ad) +
+                  "&jeton=" + encodeURIComponent(JETON);
+      window.open(yol, "govde_plugin_" + node.ad, "width=640,height=760");
+    };
+    kap.appendChild(ac);
+    return;
+  }
+
+  node.parametreler.forEach((p) => {
+    const et = document.createElement("label");
+    et.textContent = p.aciklama || p.ad;
+    if (p.zorunlu) et.className = "zorunlu";
+    kap.appendChild(et);
+
+    let alan;
+    if (p.tur === "secim") {
+      alan = document.createElement("select");
+      p.secenekler.forEach((s) => {
+        const o = document.createElement("option");
+        o.value = s; o.textContent = s;
+        alan.appendChild(o);
+      });
+    } else if (p.tur === "uzunmetin") {
+      alan = document.createElement("textarea");
+    } else if (p.tur === "dosya") {
+      alan = document.createElement("input");
+      alan.type = "text";
+      alan.placeholder = "dosya yolu";
+    } else if (p.tur === "sayi") {
+      alan = document.createElement("input");
+      alan.type = "number";
+    } else {
+      alan = document.createElement("input");
+      alan.type = "text";
+    }
+    alan.dataset.ad = p.ad;
+    if (p.varsayilan) alan.value = p.varsayilan;
+    kap.appendChild(alan);
+  });
+
+  const calistir = document.createElement("button");
+  calistir.textContent = "Çalıştır";
+  calistir.style.marginTop = "14px";
+  calistir.onclick = () => aracCalistir(node);
+  kap.appendChild(calistir);
+}
+
+async function aracCalistir(node) {
+  const parametreler = {};
+  document.querySelectorAll("#form [data-ad]").forEach((a) => {
+    parametreler[a.dataset.ad] = a.value;
+  });
+  balon("siz", node.etiket + " çalıştırıldı", "ben");
+  durum("çalışıyor…", true);
+  // Node ve Plugin ayrı uç noktalardan çalışır (Bölüm 58/65) — hangisi
+  // olduğunu `menuler()`'in verdiği `tur` alanından öğreniriz.
+  const yol = node.tur === "plugin" ? "/api/plugin" : "/api/node";
+  const c = await api(yol, { ad: node.ad, parametreler });
+  durum("");
+  if (c.hata) balon(node.ad, c.hata, "hata");
+  else balon(node.ad, c.cikti, "arac");
+}
+
+// ---- sohbet ----
+async function gonder() {
+  const g = $("#girdi");
+  const mesaj = g.value.trim();
+  if (!mesaj) return;
+  g.value = "";
+
+  if ($("#nodeYaz").checked) {
+    balon("siz", mesaj, "ben");
+    return uretimBasla(mesaj, $("#derinAra").checked);
+  }
+  balon("siz", mesaj, "ben");
+  durum("düşünüyor…", true);
+  const c = await api("/api/sohbet", { mesaj });
+  durum("");
+  if (c.hata) balon("gövde", c.hata, "hata");
+  else balon("gövde", c.cevap);
+}
+
+// ---- iç ses: gövde çalışırken ne yapıyor ----
+// Amaç basit: kullanıcı beklerken boş ekrana bakmasın. Yeni sinyal
+// üretilmiyor — günlüğe yazılan ne varsa aynısı buraya düşüyor.
+let sonSira = 0;
+
+function icSes(olay) {
+  const d = document.createElement("div");
+  d.className = "ic-ses" + (olay.tur === "hata" ? " hata" : "");
+  const sure = olay.sure ? ' <span class="sure">(' + olay.sure + ' sn)</span>' : "";
+  d.innerHTML = '<span class="saat"></span><span class="metin"></span>' + sure;
+  d.querySelector(".saat").textContent = olay.saat;
+  d.querySelector(".metin").textContent =
+    (olay.tur === "adim" ? "→ " : "") + olay.metin;
+  const alttaydi = altta_mi();
+  $("#akis").appendChild(d);
+  asagi_kaydir(alttaydi);
+}
+
+async function olaylariCek() {
+  try {
+    const c = await api("/api/olaylar?sonra=" + sonSira);
+    if (c && c.olaylar) {
+      c.olaylar.forEach((o) => {
+        // Soru ve cevap zaten balon olarak yazılıyor; tekrarlama.
+        if (o.tur === "siz" || o.tur === "govde") return;
+        icSes(o);
+      });
+      sonSira = c.son_sira || sonSira;
+    }
+  } catch (e) {
+    /* sunucu kapanmış olabilir; sessizce geç */
+  }
+}
+setInterval(olaylariCek, 900);
+
+// ---- Node yazma akışı ----
+// Kullanıcı node/organ/plugin ayrımını bilmez: "şunu yapan bir şey
+// yaz" der, türü sistem belirler ve doğru klasöre teslim eder.
+async function uretimBasla(istek, derin) {
+  durum("çözümleniyor…", true);
+  const c = await api("/api/uretim/basla", { istek: istek, derin: derin });
+  durum("");
+  if (c.hata) return balon("gövde", c.hata, "hata");
+  if (c.asama === "iptal") {
+    // "Zaten var" bir hata değil, iyi haber: kullanıcı mevcut parçayı
+    // görsün ve doğrudan kullanabilsin.
+    let metin = c.mesaj || "yazılacak bir şey yok";
+    (c.isler || []).forEach((i) => {
+      metin += "\n  · " + (i.mevcut || i.ad) + " (" + i.tur + ")";
+    });
+    return balon("gövde", metin, "arac");
+  }
+
+  const kutu = document.createElement("div");
+  kutu.className = "uretim";
+  let ic = "<h4>Ne yazılacak</h4>";
+
+  if (c.kapsam_uyarisi) {
+    ic += '<div class="is" style="color:var(--uyari)">⚠ ' +
+          kacisla(c.kapsam_uyarisi) + "</div>";
+  }
+  if (c.gecmis_kaniti) {
+    ic += '<div class="is" style="color:var(--soluk)">' +
+          kacisla(c.gecmis_kaniti) + "</div>";
+  }
+  (c.isler || []).forEach((i) => {
+    const durumYazi = i.durum === "var" ? "zaten var: " + kacisla(i.mevcut)
+      : i.durum === "yetersiz" ? "yetersiz: " + kacisla(i.mevcut) : "yeni";
+    ic += '<div class="is"><b>' + kacisla(i.ad) + "</b>" +
+          '<span class="rozet">' + kacisla(i.tur) + "</span>" +
+          '<span class="rozet">' + durumYazi + "</span><br>" +
+          '<span style="color:var(--soluk)">' + kacisla(i.aciklama) +
+          (i.tur_gerekce ? " — " + kacisla(i.tur_gerekce) : "") + "</span></div>";
+  });
+
+  // Hazır çözüm: sistem arar ve gösterir, SEÇMEZ. "Yeterince iyi"
+  // kararı kullanıcının ihtiyacına bağlıdır.
+  const secilenler = new Set();
+  if (c.arastirma && !c.arastirma.bos) {
+    ic += "<h4 style='margin-top:14px'>Hazır çözümler</h4>";
+    if (c.arastirma.tavsiye) {
+      ic += '<div class="is" style="color:var(--iyi)">Tavsiyem: <b>' +
+            kacisla(c.arastirma.tavsiye) + "</b>" +
+            (c.arastirma.tavsiye_gerekce
+              ? " — " + kacisla(c.arastirma.tavsiye_gerekce) : "") + "</div>";
+    }
+    ic += '<div class="is" style="color:var(--soluk)">Birden fazla ' +
+          "seçebilirsiniz; seçtikleriniz sarmalanır. Hiçbirini " +
+          "seçmezseniz sıfırdan yazılır.</div>";
+  }
+  kutu.innerHTML = ic;
+
+  (c.arastirma && c.arastirma.adaylar || []).forEach((a, i) => {
+    const d = document.createElement("div");
+    d.className = "aday";
+    const puan = a.puan ? "⭐".repeat(a.puan) + " (" + a.puan + "/5)"
+      : (a.yildiz ? "⭐" + a.yildiz : kacisla(a.nitelik));
+    let govde = "<b>" + (i + 1) + ") " + kacisla(a.ad) + "</b> " + puan +
+      (a.yasli ? " ⚠ eski" : "") +
+      ' <span class="isaret" style="color:var(--iyi)"></span>';
+    if (a.link) {
+      govde += '<br>🔗 <a href="' + kacisla(a.link) + '" target="_blank">' +
+               kacisla(a.link) + "</a>";
+    }
+    govde += '<br><span style="color:var(--soluk)">' +
+             kacisla(a.ozet || a.aciklama || "") + "</span>";
+    [["✅ Karşıladıkları", a.karsilar], ["❌ Karşılamadıkları", a.karsilamaz],
+     ["➕ Ekstra", a.ekstra]].forEach(([b, l]) => {
+      if (l && l.length) {
+        govde += '<br><span style="color:var(--soluk)">' + b + ": " +
+                 kacisla(l.join("; ")) + "</span>";
+      }
+    });
+    d.innerHTML = govde;
+    d.onclick = () => {
+      const no = i + 1;
+      if (secilenler.has(no)) secilenler.delete(no);
+      else secilenler.add(no);
+      d.classList.toggle("secili", secilenler.has(no));
+      const isaret = d.querySelector(".isaret");
+      if (isaret) isaret.textContent = secilenler.has(no) ? "✓ seçildi" : "";
+    };
+    kutu.appendChild(d);
+  });
+
+  // Sorular (şu an tek soru var: örnek girdi)
+  const alanlar = {};
+  (c.sorular || []).forEach((s) => {
+    const l = document.createElement("label");
+    l.textContent = s.metin + (s.zorunlu ? "" : " (boş bırakılabilir)");
+    l.style.cssText = "font-size:12px;color:var(--soluk)";
+    kutu.appendChild(l);
+    let alan;
+    if (s.secenekler && s.secenekler.length) {
+      alan = document.createElement("select");
+      s.secenekler.forEach((o) => {
+        const op = document.createElement("option");
+        op.value = o; op.textContent = o; alan.appendChild(op);
+      });
+    } else {
+      alan = document.createElement("input");
+      alan.type = "text";
+      if (s.anahtar === "ornek") {
+        // Canlı kullanımda buraya bir GitHub deposu adı yazıldı ve
+        // Node'a girdi olarak gitti. Ne beklendiği açık olmalı.
+        alan.placeholder = "Node'u denemek için gerçek bir girdi örneği";
+      }
+    }
+    alanlar[s.anahtar] = alan;
+    kutu.appendChild(alan);
+  });
+
+  const yaz = document.createElement("button");
+  yaz.textContent = "Yaz";
+  yaz.style.cssText = "width:auto;margin-top:12px;padding:7px 18px";
+  yaz.onclick = async () => {
+    yaz.disabled = true;
+    const cevaplar = {};
+    Object.keys(alanlar).forEach((k) => (cevaplar[k] = alanlar[k].value));
+    durum("yazılıyor (ağır model)…", true);
+    const r = await api("/api/uretim/onayla",
+                        { cevaplar: cevaplar, hazir_aday: [...secilenler] });
+    durum("");
+    yaz.disabled = false;
+    if (r.hata) return balon("gövde", r.hata, "hata");
+    if (r.asama !== "bitti") return balon("gövde", r.mesaj || "yazılmadı", "hata");
+    (r.sonuclar || []).forEach((s) => {
+      const metin = s.basarili
+        ? s.ad + " yazıldı → " + s.klasor + "/ klasörüne (" + s.tur + ")\n" +
+          s.mesaj + "\nBir sonraki açılışta yüklenecek."
+        : s.ad + " yazılamadı (" + s.deneme + " deneme)\n" +
+          (s.sorunlar || []).join("\n");
+      balon("gövde", metin, s.basarili ? "arac" : "hata");
+    });
+  };
+  kutu.appendChild(yaz);
+
+  $("#akis").appendChild(kutu);
+  asagi_kaydir(true);   // yeni üretim kutusu: her hâlükârda göster
+}
+
+function kacisla(m) {
+  const d = document.createElement("div");
+  d.textContent = m == null ? "" : String(m);
+  return d.innerHTML;
+}
+
+// Bölüm 77 — eskiden burada `sendPluginMesaj` vardı: sohbet kutusuna
+// "Başlık: " yazıp kullanıcının elle tamamlamasını bekliyordu, hiçbir
+// zaman /api/plugin'e gitmiyordu ve kendine ait arayüzü olan
+// plugin'lerin popup'ını hiç açmıyordu — Araçlar panelindeki
+// aracSec/aracCalistir'den bağımsız, eski/bağlanmamış bir yoldu.
+// Artık üst menü de aynı yolu kullanıyor: tıklamak seçer (form ya da
+// "Aç" düğmesi görünür), tıpkı Araçlar panelindeki gibi.
+
+$("#nodeEkrani").onclick = () => {
+  // Ayrı pencere: Node yönetimi sohbetin akışını kesmemeli.
+  window.open("/nodeler?jeton=" + encodeURIComponent(JETON), "govde_nodeler",
+              "width=760,height=820");
+};
+
+$("#gonder").onclick = gonder;
+$("#girdi").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); gonder(); }
+});
+
+(async function baslat() {
+  const veri = await api("/api/durum");
+  // Üst menü: kullanıcının oraya koyduğu plugin'ler. Sık kullanılanlar
+  // araç menüsünde aranmasın diye.
+  const um = $("#ustMenu");
+  um.innerHTML = "";
+  (veri.ust_menu || []).forEach((p) => {
+    const b = document.createElement("button");
+    b.textContent = p.baslik;
+    b.style.cssText = "width:auto;padding:4px 10px;font-size:12px";
+    b.title = p.aciklama || "";
+    b.disabled = !p.calisabilir;
+    if (!p.calisabilir) b.title = "eksik node: " + (p.eksik || []).join(", ");
+    b.onclick = () => aracSec(p, b);
+    um.appendChild(b);
+  });
+
+  $("#mHafif").textContent = (veri.model && veri.model.hafif) || "—";
+  $("#mAgir").textContent = (veri.model && veri.model.agir) || "—";
+  menuleriCiz(veri);
+})();
+
+// ---- Bölüm 80: model rozetleri tıklanınca değiştirilebilir olur ----
+async function modelSeciciAc(rol) {
+  const rozetId = rol === "hafif" ? "#rozetHafif" : "#rozetAgir";
+  const rozet = $(rozetId);
+  const eskiIcerik = rozet.innerHTML;
+  rozet.innerHTML = (rol === "hafif" ? "hafif: " : "ağır: ") + "…";
+
+  const veri = await api("/api/model");
+  if (veri.hata && !(veri.kurulu && veri.kurulu.length)) {
+    rozet.innerHTML = eskiIcerik;
+    balon("gövde", "Model listesi alınamadı: " + veri.hata, "hata");
+    return;
+  }
+
+  const mevcut = rol === "hafif" ? veri.hafif : veri.agir;
+  rozet.innerHTML = "";
+  const etiket = document.createTextNode(rol === "hafif" ? "hafif: " : "ağır: ");
+  const sec = document.createElement("select");
+  (veri.kurulu || []).forEach((ad) => {
+    const o = document.createElement("option");
+    o.value = ad; o.textContent = ad;
+    if (ad === mevcut) o.selected = true;
+    sec.appendChild(o);
+  });
+  rozet.appendChild(etiket);
+  rozet.appendChild(sec);
+  sec.focus();
+
+  let karar_verildi = false;
+  const geriDon = (yeniMetin) => {
+    if (karar_verildi) return;
+    karar_verildi = true;
+    rozet.innerHTML = (rol === "hafif" ? "hafif: " : "ağır: ") +
+      "<b>" + (yeniMetin || mevcut || "—") + "</b>";
+  };
+
+  sec.onblur = () => geriDon();
+  sec.onchange = async () => {
+    const yeni = sec.value;
+    sec.disabled = true;
+    const sonuc = await api("/api/model", { rol, ad: yeni });
+    if (sonuc.hata) {
+      balon("gövde", "Model değiştirilemedi: " + sonuc.hata, "hata");
+      geriDon();
+    } else {
+      geriDon(sonuc.model);
+    }
+  };
+}
+$("#rozetHafif").onclick = () => modelSeciciAc("hafif");
+$("#rozetAgir").onclick = () => modelSeciciAc("agir");
+</script>
+</body>
+</html>
